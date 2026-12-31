@@ -1,4 +1,12 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause-Patent -->
+
+> [!WARNING]
+> **OPPO Pad 3 Pro（国行 OPD2401）移植研究，尚未启动 UEFI、XNU 或 macOS。** 下方上游安装说明和镜像只适用于所列机型，请勿刷入 OPD2401。
+>
+> [SM8650 板级验证](boards/opd2401)需要 Python 3.11+ 和 `dtc`。在仓库根目录运行 `python3 boards/opd2401/probe.py` 可在临时目录编译硬件设备树和 Apple 设备树。加 `--serial DEVICE_SERIAL` 可通过 ADB 只读核对机型和 CPU，并查看启动索引及锁状态。仅输出报告。
+>
+> 内存为构建占位。中断控制器、PSCI 和计时器仅按[厂商源码](https://github.com/oppo-source/android_kernel_modules_and_devicetree_oppo_sm8650/blob/99e3447041a14fdbf7573aeeeefb431838298e31/kernel_platform/qcom/proprietary/devicetree/qcom/pineapple.dtsi#L334-L437)核对。[原厂树对照测试](tests/adt/opd2401_reference.py)可在本地复现。尚无可安装目标。
+
 <div align="center">
 
 # 一加平板 2 Pro 运行原生 macOS

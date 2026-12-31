@@ -1,4 +1,12 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause-Patent -->
+
+> [!WARNING]
+> **OPPO Pad 3 Pro (China, OPD2401) development fork. UEFI, XNU and macOS have yet to boot on this tablet.** The upstream instructions and images below are for the listed models only. Do not flash them on OPD2401.
+>
+> The [SM8650 board check](boards/opd2401) needs Python 3.11+ and `dtc`. From the repository root, run `python3 boards/opd2401/probe.py` to compile the hardware and Apple device trees in a temporary directory. Add `--serial DEVICE_SERIAL` for a read-only ADB comparison of board and CPU and a record of boot indices and lock state. Only a report is printed.
+>
+> RAM is a build placeholder. The interrupt controller, PSCI and timer have only been checked against [vendor sources](https://github.com/oppo-source/android_kernel_modules_and_devicetree_oppo_sm8650/blob/99e3447041a14fdbf7573aeeeefb431838298e31/kernel_platform/qcom/proprietary/devicetree/qcom/pineapple.dtsi#L334-L437). The [vendor comparison test](tests/adt/opd2401_reference.py) reproduces that check locally. There is no installable target yet.
+
 <div align="center">
 
 # Native macOS on the OnePlus Pad 2 Pro

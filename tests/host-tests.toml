@@ -2018,3 +2018,8 @@ done
 name = "gunyah-abi"
 paths = ["drivers/soc/virt/"]
 run = "c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -Idrivers/soc/virt drivers/soc/virt/tests/abi_host.cpp -o $OUT/t && $OUT/t"
+
+[[test]]
+name = "opd2401-hardware-tree"
+paths = ["boards/opd2401/", "tools/boot-build-kc.py", "boot/adt/unixnu/", "tests/adt/test_opd2401.py", "tests/adt/test_cpu_topology.py"]
+run = "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/adt/test_opd2401.py"

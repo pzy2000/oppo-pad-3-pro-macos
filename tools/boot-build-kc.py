@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Package a fileset KC and its board ADT for a temporary boot: Android header v2 with a device tree, v4 without one."""
 import argparse
+import functools
 import json
 import os
 from pathlib import Path
@@ -16,9 +17,7 @@ import tomllib
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
-BOARD = runpy.run_path(str(ROOT / "tools/board.py"))
 ADT = ROOT / "boot/adt"
-FIRMWARE = BOARD["CONFIG"]["boot"]["firmware"]
 # The build carries no tablet's identity. XNU derives the hardware UUID (and the Bluetooth address) from
 # /chosen/unique-chip-id: the loader replaces this placeholder, and board.toml's mac-address-wifi0, with the values the
 # installer wrote to EFI/DARWIN/IDENTITY.BIN on the ESP. A boot without that file keeps both placeholders.
@@ -27,19 +26,26 @@ PLACEHOLDER_ECID = "0000000000000001"
 ESP_SHIM = "esp-shim.bin"
 BOARD_DTB = "erhai-hw.dtb"
 
+
+@functools.cache
+def board_files():
+    return runpy.run_path(str(ROOT / "tools/board.py"))
+
+
 def abl_dtb(hook, path, splash_region):
-    dtb = hook["disable_reservations"](hook["list_socs"](path.read_bytes()), BOARD["CONFIG"]["boot"]["unused_reservations"])
+    board = board_files()
+    dtb = hook["disable_reservations"](hook["list_socs"](path.read_bytes()), board["CONFIG"]["boot"]["unused_reservations"])
     if not splash_region:
         return dtb
     # The stock display driver looks up /reserved-memory/splash_region. Preserve the overlay
     # sink and the rest of the released ABL tree; boot-hook names or adds that node.
-    gop = tomllib.loads(BOARD["GOP"].read_text())["arm-io"]["gop-display"]["u64"]
+    gop = tomllib.loads(board["GOP"].read_text())["arm-io"]["gop-display"]["u64"]
     return hook["ensure_splash_dtb"](dtb, gop["framebuffer-base"], gop["framebuffer-size"])
 
-def board_dts():
+def board_dts(source):
     """The board DTS with a placeholder memory node: DarwinLoader sets the RAM properties of /chosen from ABL's live
     device tree at boot."""
-    template = BOARD["DTS"].read_text()
+    template = source.read_text()
     marker = "/* XNU_RAM_REG */"
     node = re.search(r'\bmemory@([\da-fA-F]+)\s*\{[^}]*?' + re.escape(marker), template)
     if node is None or template.count(marker) != 1:
@@ -48,10 +54,10 @@ def board_dts():
         marker, 'reg = <0x0 0x80000000 0x0 0x80000000>;')
 
 
-def board_dtb(work, output):
-    """Compile the board DTS, with the SM8750 resources it includes, into the DTB the ADT generator reads."""
-    dts = work / "erhai.dts"
-    dts.write_text(board_dts())
+def board_dtb(work, output, source):
+    """Compile the board DTS into the DTB the ADT generator reads."""
+    dts = work / "hardware.dts"
+    dts.write_text(board_dts(source))
     subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-i", str(ADT / "dts"), "-o", str(output), str(dts)], check=True)
     return output
 
@@ -59,9 +65,10 @@ def board_dtb(work, output):
 def loader_shim(work, fd_size, appended_bytes):
     """The loader that starts the FD; it encodes the FD's size and that of a payload appended to it."""
     tools = runpy.run_path(str(ROOT / "tools/boot-build-diagnostics.py"))
-    watchdog = SimpleNamespace(ramoops_base=FIRMWARE["ramoops_base"], bark=30000, bite=32000,
+    firmware = board_files()["CONFIG"]["boot"]["firmware"]
+    watchdog = SimpleNamespace(ramoops_base=firmware["ramoops_base"], bark=30000, bite=32000,
                                sequence="bark,bite,control,ping")
-    return tools["shim"](work, fd_size, FIRMWARE, watchdog, main=ROOT / "boot/darwin/shim.c", appended_bytes=appended_bytes)
+    return tools["shim"](work, fd_size, firmware, watchdog, main=ROOT / "boot/darwin/shim.c", appended_bytes=appended_bytes)
 
 
 def compile_esp_parts(fd, directory):
@@ -70,7 +77,7 @@ def compile_esp_parts(fd, directory):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         (directory / ESP_SHIM).write_bytes(loader_shim(work, fd.stat().st_size, 0))
-        board_dtb(work, directory / BOARD_DTB)
+        board_dtb(work, directory / BOARD_DTB, board_files()["DTS"])
 
 
 def stage_adt_sources(work):
@@ -191,11 +198,12 @@ def write_identity_with_tail(src, dst, tail, persistent=False, product=None):
 
 
 def main():
+    board = board_files()
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("kc", "fd", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--dtb", type=Path, help="the device tree for the bootloader, on a board whose image carries one")
-    parser.add_argument("--board-config", type=Path, default=BOARD["TOML"])
+    parser.add_argument("--board-config", type=Path, default=board["TOML"])
     parser.add_argument("--root-volume-uuid")
     parser.add_argument("--abl-splash-region", action="store_true",
                         help="Restore the stock splash reservation in the ABL DTB")
@@ -214,7 +222,7 @@ def main():
     parser.add_argument("--unique-chip-id", default=PLACEHOLDER_ECID, metavar="HEX",
                         help="ECID in the device tree (default: a placeholder the loader replaces from the ESP)")
     args = parser.parse_args()
-    if bool(args.dtb) != ("device_tree" in BOARD["CONFIG"]["boot"]):
+    if bool(args.dtb) != ("device_tree" in board["CONFIG"]["boot"]):
         parser.error("--dtb goes with [boot] device_tree in board.toml")
     if args.root_image and not args.root_volume_uuid:
         parser.error("--root-image needs --root-volume-uuid: the kernel mounts that volume as root")
@@ -247,10 +255,10 @@ def main():
         persistent = any(a.startswith("data-persist=") and a != "data-persist=0" for a in args.boot_args.split())
         write_identity_with_tail(config_path, identity_path, boot_args_tail, persistent, args.product)
         (device / "board.toml").symlink_to(identity_path)
-        (device / "configs/k27-gop-display.toml").symlink_to(BOARD["GOP"])
+        (device / "configs/k27-gop-display.toml").symlink_to(board["GOP"])
         stage_adt_sources(work)
         tree = work / "erhai.adt"
-        hardware = args.board_dtb or board_dtb(work, work / BOARD_DTB)
+        hardware = args.board_dtb or board_dtb(work, work / BOARD_DTB, board["DTS"])
         subprocess.run([sys.executable, generator, tree, "--dtb-in", hardware, "--identity", identity_path,
                         *(["--root-volume-uuid", args.root_volume_uuid] if args.root_volume_uuid else []),
                         "--unique-chip-id", args.unique_chip_id,

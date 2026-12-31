@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# Hardware discovery only. No Erhai boot parameters, firmware or installer layout.
+[adt.product.string]
+product-name = "OPPO Pad 3 Pro"
+product-soc-name = "Snapdragon 8 Gen 3"
+
+# ColorOS F.26. OPPO's caihong-23926-pineapple-overlay.dts:14-18 shares the
+# overlay with project 23927, so the SoC and project alone do not identify this tablet.
+[android]
+"ro.product.model" = "OPD2401"
+"ro.product.device" = "OP5D76L1"
+"ro.boot.prjname" = "23926"
+"ro.soc.model" = "SM8650"
+"ro.board.platform" = "pineapple"
+# OPPO pineapplep-v2.dtsi:3-6, qcom,msm-id = <577 0x20000>.
+soc_id = "577"
+revision = "2.0"
